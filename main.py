@@ -1,4 +1,17 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta 
+import psycopg
+from psycopg.rows import dict_row
+class DatabaseConnection:
+    _instance = None
+    def __new__(cls):
+        if cls._instance is None:
+            print("Conectando ao banco pela primeira vez...")
+            cls._instance = psycopg.connect("dbname=postgres user=postgres password=postgres")
+        return cls._instance
+
+conn = DatabaseConnection()
+cur = conn.cursor(row_factory=dict_row)
+
 vagas = []
 contador_id = 1
 def criar_vaga(nome, carro, preco):
@@ -8,30 +21,38 @@ def criar_vaga(nome, carro, preco):
         "nome": nome,
         "carro": carro,
         "preco": preco,
-        "data_inicio": datetime.now()
-    }
+        "data_inicio": datetime.now()}
+    cur.execute(
+        "INSERT INTO vagas (nome, carro, preco, data_inicio) VALUES (%s, %s, %s, %s)",
+        (nome, carro, preco, datetime.now()))
+    conn.commit()
     vagas.append(vaga)
     contador_id += 1
     print("Vaga criada com sucesso!")
+
 def listar_vagas():
-    if not vagas:
-        print("Nenhuma vaga registrada.")
-    else:
-        for v in vagas:
-            dias = (datetime.now() - v["data_inicio"]).days
-            print(f"ID: {v['id']} | Nome: {v['nome']} | Carro: {v['carro']} | Preço: R${v['preco']} | Dias ocupada: {dias}")
-def atualizar_vaga(vaga_id, novo_nome=None, novo_carro=None, novo_preco=None):
-    for v in vagas:
-        if v["id"] == vaga_id:
-            if novo_nome:
-                v["nome"] = novo_nome
-            if novo_carro:
-                v["carro"] = novo_carro
-            if novo_preco:
-                v["preco"] = novo_preco
-            print("✅ Vaga atualizada!")
-            return
-    print("❌ Vaga não encontrada.")
+    cur.execute("SELECT * FROM vagas")
+    records = cur.fetchall()
+    if not records:
+        print("Nenhuma vaga registrada.") 
+    for record in records:
+        dias = (datetime.now() - record["data_inicio"]).days
+        print(f"Vaga de {record['nome']} - Carro {record['carro']} - Total: R$ {record['preco']} - Dias: {dias}")
+
+def atualizar_vaga(vaga_id, novo_nome=None, novo_carro=None, novo_preco=None):   
+    cur.execute("SELECT id FROM vagas WHERE id = %s", (vaga_id,))
+    if not cur.fetchone():
+        print("❌ Vaga não encontrada no banco de dados.")
+        return
+    if novo_nome:
+        cur.execute("UPDATE vagas SET nome = %s WHERE id = %s", (novo_nome, vaga_id))
+    if novo_carro:
+        cur.execute("UPDATE vagas SET carro = %s WHERE id = %s", (novo_carro, vaga_id))
+    if novo_preco:
+        cur.execute("UPDATE vagas SET preco = %s WHERE id = %s", (novo_preco, vaga_id))
+    conn.commit()
+    print("✅ Vaga atualizada com sucesso no banco!")
+
 def deletar_vaga(vaga_id):
     global vagas
     vagas = [v for v in vagas if v["id"] != vaga_id]
