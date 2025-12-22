@@ -31,13 +31,13 @@ def criar_vaga(nome, carro, preco):
     print("Vaga criada com sucesso!")
 
 def listar_vagas():
-    cur.execute("SELECT * FROM vagas")
+    cur.execute("SELECT * FROM vagas WHERE deletado_em IS NULL")
     records = cur.fetchall()
     if not records:
         print("Nenhuma vaga registrada.") 
     for record in records:
         dias = (datetime.now() - record["data_inicio"]).days
-        print(f"Vaga de {record['nome']} - Carro {record['carro']} - Total: R$ {record['preco']} - Dias: {dias}")
+        print(f"Vaga de ID {record['id']} - Nome {record['nome']} - Carro {record['carro']} - Total: R$ {record['preco']} - Dias: {dias}")
 
 def atualizar_vaga(vaga_id, novo_nome=None, novo_carro=None, novo_preco=None):   
     cur.execute("SELECT id FROM vagas WHERE id = %s", (vaga_id,))
@@ -54,13 +54,22 @@ def atualizar_vaga(vaga_id, novo_nome=None, novo_carro=None, novo_preco=None):
     print("✅ Vaga atualizada com sucesso no banco!")
 
 def deletar_vaga(vaga_id):
-    global vagas
-    vagas = [v for v in vagas if v["id"] != vaga_id]
-    print("✅ Vaga deletada (se existia).")
+    cur.execute("UPDATE vagas SET deletado_em = CURRENT_TIMESTAMP WHERE id = %s AND deletado_em IS NULL", (vaga_id,))
+    if cur.rowcount > 0:
+        conn.commit()
+        print(f"✅ Vaga {vaga_id} movida para a lixeira.")
+    else:
+        print("❌ Vaga não encontrada ou já deletada.")
+
 def verificar_notificacoes():
-    for v in vagas:
-        if datetime.now() >= v["data_inicio"] + timedelta(days=30):
-            print(f"⚠️ Vaga {v['id']} ({v['noem']}) precisa de pagamento! (R$`{v['preco']})")
+    cur.execute("SELECT id, nome, preco FROM vagas WHERE data_inicio <= CURRENT_TIMESTAMP - INTERVAL '30 days' AND deletado_em IS NULL")
+    notificacoes = cur.fetchall()
+    if notificacoes:
+        for notificacao in notificacoes:
+            print(f"⚠️ Vaga {notificacao['id']} ({notificacao['nome']}) precisa de pagamento! (R$ {notificacao['preco']})")
+    else:
+        print("Nenhuma vaga precisa de pagamento.")
+
 def menu():
     while True:
         print("\n--- MENU VAGAS ---")
